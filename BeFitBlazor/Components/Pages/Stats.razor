@@ -1,0 +1,93 @@
+﻿@page "/stats"
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.AspNetCore.Components.Authorization
+@using System.Security.Claims
+@using BeFitBlazor.Data
+@using BeFitBlazor.Models
+@inject ApplicationDbContext DbContext
+@inject AuthenticationStateProvider AuthStateProvider
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@rendermode InteractiveServer
+
+<h3>Antrenman İstatistikleri (Son 4 Hafta) <small class="text-muted">Training Stats (Last 4 Weeks)</small></h3>
+
+@if (statsList == null)
+{
+    <p>İstatistikler yükleniyor... <small class="text-muted">Loading stats...</small></p>
+}
+else if (!statsList.Any())
+{
+    <p>Son 4 haftada antrenman verisi bulunamadı. <small class="text-muted">No training data found in the last 4 weeks.</small></p>
+}
+else
+{
+    <table class="table table-bordered table-striped">
+        <thead class="table-dark">
+            <tr>
+                <th>Egzersiz <small class="text-muted">Exercise</small></th>
+                <th class="text-center">Sıklık <small class="text-muted">Frequency</small></th>
+                <th class="text-center">Toplam Tekrar <small class="text-muted">Total Reps</small></th>
+                <th class="text-center">Maks Ağırlık <small class="text-muted">Max Weight</small></th>
+                <th class="text-center">Ortalama Ağırlık <small class="text-muted">Avg Weight</small></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var stat in statsList)
+            {
+                <tr>
+                    <td>@stat.ExerciseName</td>
+                    <td class="text-center">@stat.Frequency kez</td>
+                    <td class="text-center">@stat.TotalReps tekrar</td>
+                    <td class="text-center">@stat.MaxLoad kg</td>
+                    <td class="text-center">@stat.AvgLoad.ToString("F1") kg</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<ExerciseStatsViewModel>? statsList;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // find user
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var user = authState.User;
+        var currentUserId = user.FindFirst(c => c.Type == ClaimTypes.NameIdentifier)?.Value;
+
+        if (string.IsNullOrEmpty(currentUserId)) return;
+
+        var fourWeeksAgo = DateTime.Now.AddDays(-28);
+
+        var recentEntries = await DbContext.TrainingEntries
+            .Include(e => e.TrainingSession)
+            .Include(e => e.ExerciseType)
+            .Where(e => e.TrainingSession != null && e.TrainingSession.UserId == currentUserId) // KULLANICI FİLTRESİ
+            .Where(e => e.TrainingSession != null && e.TrainingSession.StartDateTime >= fourWeeksAgo)
+            .ToListAsync();
+
+
+        statsList = recentEntries
+            .GroupBy(e => e.ExerciseType?.Name ?? "Unknown")
+            .Select(g => new ExerciseStatsViewModel
+            {
+                ExerciseName = g.Key,
+                Frequency = g.Select(x => x.TrainingSessionId).Distinct().Count(),
+                TotalReps = g.Sum(x => x.Sets * x.Reps),
+                MaxLoad = g.Max(x => x.Load),
+                AvgLoad = g.Average(x => x.Load)
+            })
+            .OrderBy(s => s.ExerciseName)
+            .ToList();
+    }
+
+    public class ExerciseStatsViewModel
+    {
+        public string ExerciseName { get; set; } = string.Empty;
+        public int Frequency { get; set; }
+        public int TotalReps { get; set; }
+        public double MaxLoad { get; set; }
+        public double AvgLoad { get; set; }
+    }
+}

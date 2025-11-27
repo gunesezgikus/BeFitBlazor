@@ -1,0 +1,65 @@
+﻿<div class="top-row ps-3 navbar navbar-dark">
+    <div class="container-fluid">
+        <a class="navbar-brand" href="">BeFitBlazor</a>
+    </div>
+</div>
+
+<input type="checkbox" title="Navigation menu" class="navbar-toggler" />
+
+<div class="nav-scrollable" onclick="document.querySelector('.navbar-toggler').click()">
+    <nav class="flex-column">
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="" Match="NavLinkMatch.All">
+                <span class="bi bi-house-door-fill-nav-menu" aria-hidden="true"></span> Ana Sayfa <small class="text-muted ms-1">Home</small>
+            </NavLink>
+        </div>
+
+        <AuthorizeView>
+            <Authorized>
+                <div class="nav-item px-3">
+                    <NavLink class="nav-link" href="exercises">
+                        <span class="bi bi-list-check-nav-menu" aria-hidden="true"></span> Egzersizler <small class="text-muted ms-1">Exercises</small>
+                    </NavLink>
+                </div>
+
+                <div class="nav-item px-3">
+                    <NavLink class="nav-link" href="training-sessions">
+                        <span class="bi bi-calendar-check-nav-menu" aria-hidden="true"></span> Antrenmanlar <small class="text-muted ms-1">Workouts</small>
+                    </NavLink>
+                </div>
+
+                <div class="nav-item px-3">
+                    <NavLink class="nav-link" href="stats">
+                        <span class="bi bi-graph-up-nav-menu" aria-hidden="true"></span> İstatistikler <small class="text-muted ms-1">Stats</small>
+                    </NavLink>
+                </div>
+            </Authorized>
+        </AuthorizeView>
+
+        <div class="nav-item px-3 mt-4 border-top pt-3">
+            <AuthorizeView>
+                <Authorized>
+                    <div class="text-white small mb-2 ps-3">
+                        <i class="bi bi-person-circle"></i> @context.User.Identity?.Name
+                    </div>
+
+                    <form action="Account/Logout" method="post">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="ReturnUrl" value="" />
+                        <button type="submit" class="nav-link btn btn-link text-danger py-0 border-0 bg-transparent text-start" style="width:100%">
+                            <span class="bi bi-box-arrow-right" aria-hidden="true"></span> Çıkış Yap <small class="text-muted ms-1">Logout</small>
+                        </button>
+                    </form>
+                </Authorized>
+                <NotAuthorized>
+                    <NavLink class="nav-link" href="Account/Register">
+                        <span class="bi bi-person-plus" aria-hidden="true"></span> Kayıt Ol <small class="text-muted ms-1">Register</small>
+                    </NavLink>
+                    <NavLink class="nav-link" href="Account/Login">
+                        <span class="bi bi-box-arrow-in-right" aria-hidden="true"></span> Giriş Yap <small class="text-muted ms-1">Login</small>
+                    </NavLink>
+                </NotAuthorized>
+            </AuthorizeView>
+        </div>
+    </nav>
+</div>

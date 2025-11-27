@@ -1,0 +1,257 @@
+﻿@page "/training-sessions"
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.AspNetCore.Components.Authorization
+@using System.Security.Claims
+@using BeFitBlazor.Data
+@using BeFitBlazor.Models
+@inject ApplicationDbContext DbContext
+@inject NavigationManager Navigation
+@inject IJSRuntime JSRuntime
+@inject AuthenticationStateProvider AuthStateProvider
+@attribute [Authorize]
+@rendermode InteractiveServer
+
+<h3>Antrenmanlarım <small class="text-muted">My Workouts</small></h3>
+
+<div class="row">
+    <div class="col-md-5">
+        <div class="card shadow-sm mb-4">
+            <div class="card-header bg-primary text-white">
+                Aktif Antrenman <small class="text-white-50">Active Workout</small>
+            </div>
+            <div class="card-body">
+                @if (activeSession == null)
+                {
+                    <div class="text-center py-4">
+                        <p class="text-muted mb-3">Aktif antrenman yok. <small>No active workout.</small></p>
+                        <button class="btn btn-success btn-lg px-5" @onclick="StartSession">
+                            <i class="bi bi-play-circle-fill"></i> Antrenmana Başla <small class="d-block fst-italic" style="font-size: 0.7em;">Start Workout</small>
+                        </button>
+                    </div>
+                }
+                else
+                {
+                    <div class="alert alert-info d-flex justify-content-between align-items-center">
+                        <span><strong>Başlangıç <small class="text-muted">(Start)</small>:</strong> @activeSession.StartDateTime.ToString("HH:mm")</span>
+                        <button class="btn btn-danger btn-sm" @onclick="EndSession">
+                            <i class="bi bi-stop-circle-fill"></i> Bitir <small class="text-white-50 ms-1">Finish</small>
+                        </button>
+                    </div>
+
+                    <hr />
+
+                    <h5>Set Ekle <small class="text-muted">Add Set</small></h5>
+                    <EditForm Model="NewEntry" OnValidSubmit="AddEntry">
+                        <DataAnnotationsValidator />
+
+                        <div class="mb-2">
+                            <label class="form-label small">Egzersiz <small class="text-muted">(Exercise)</small></label>
+                            <InputSelect class="form-select" @bind-Value="NewEntry.ExerciseTypeId">
+                                <option value="0">Egzersiz Seçiniz... (Select Exercise)</option>
+                                @if (exerciseTypes != null)
+                                {
+                                    foreach (var type in exerciseTypes)
+                                    {
+                                        <option value="@type.Id">@type.Name</option>
+                                    }
+                                }
+                            </InputSelect>
+                        </div>
+
+                        <div class="row g-2 mb-3">
+                            <div class="col-4">
+                                <label class="form-label small">Ağırlık <small class="text-muted">(Weight)</small></label>
+                                <InputNumber class="form-control" @bind-Value="NewEntry.Load" />
+                            </div>
+                            <div class="col-4">
+                                <label class="form-label small">Set <small class="text-muted">(Sets)</small></label>
+                                <InputNumber class="form-control" @bind-Value="NewEntry.Sets" />
+                            </div>
+                            <div class="col-4">
+                                <label class="form-label small">Tekrar <small class="text-muted">(Reps)</small></label>
+                                <InputNumber class="form-control" @bind-Value="NewEntry.Reps" />
+                            </div>
+                        </div>
+
+                        <button type="submit" class="btn btn-primary w-100">
+                            <i class="bi bi-plus-lg"></i> Seti Ekle <small class="text-white-50 ms-1">Add Set</small>
+                        </button>
+                    </EditForm>
+
+                    <div class="mt-4">
+                        <h6>Mevcut Antrenman Kayıtları <small class="text-muted">Current Session Entries</small></h6>
+                        @if (currentSessionEntries != null && currentSessionEntries.Any())
+                        {
+                            <ul class="list-group list-group-flush small">
+                                @foreach (var entry in currentSessionEntries)
+                                {
+                                    <li class="list-group-item d-flex justify-content-between">
+                                        <span><strong>@(entry.ExerciseType?.Name ?? "-")</strong></span>
+                                        <span>@entry.Load kg x @entry.Sets x @entry.Reps</span>
+                                        <button class="btn btn-outline-danger btn-sm py-0 ms-2" @onclick="() => DeleteEntry(entry)">
+                                            <i class="bi bi-x"></i>
+                                        </button>
+                                    </li>
+                                }
+                            </ul>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-7">
+        <h4>Geçmiş <small class="text-muted">History</small></h4>
+        @if (pastSessions == null)
+        {
+            <p>Geçmiş yükleniyor...</p>
+        }
+        else if (!pastSessions.Any())
+        {
+            <p class="text-muted">Tamamlanmış antrenman bulunamadı.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-hover border align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Tarih <small class="text-muted">Date</small></th>
+                            <th>Bilgi <small class="text-muted">Info</small></th>
+                            <th>İşlem <small class="text-muted">Action</small></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var session in pastSessions)
+                        {
+                            <tr>
+                                <td>
+                                    <div>@session.StartDateTime.ToString("dd.MM.yyyy")</div>
+                                    <small class="text-muted">@session.StartDateTime.ToString("HH:mm") - @session.EndDateTime.ToString("HH:mm")</small>
+                                </td>
+                                <td>
+                                    <span class="badge bg-secondary">
+                                        @DbContext.TrainingEntries.Count(e => e.TrainingSessionId == session.Id) egzersiz
+                                    </span>
+                                </td>
+                                <td>
+                                    <button class="btn btn-danger btn-sm" @onclick="() => DeleteSession(session)">
+                                        <i class="bi bi-trash"></i> Sil <small class="text-white-50">Delete</small>
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private TrainingSession? activeSession;
+    private List<TrainingSession>? pastSessions;
+    public TrainingEntry NewEntry { get; set; } = new();
+    private List<ExerciseType>? exerciseTypes;
+    private List<TrainingEntry>? currentSessionEntries;
+    private string? currentUserId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        currentUserId = authState.User.FindFirst(c => c.Type == ClaimTypes.NameIdentifier)?.Value;
+
+        await LoadAllData();
+    }
+
+    private async Task LoadAllData()
+    {
+        if (string.IsNullOrEmpty(currentUserId)) return;
+
+        // Egzersiz tipleri artık global, kullanıcı filtresi yok
+        exerciseTypes = await DbContext.ExerciseTypes
+                                       .ToListAsync();
+
+        var allSessions = await DbContext.TrainingSessions
+                                         .Where(s => s.UserId == currentUserId)
+                                         .OrderByDescending(s => s.StartDateTime)
+                                         .ToListAsync();
+
+        pastSessions = allSessions.Where(s => s.EndDateTime > s.StartDateTime).ToList();
+    }
+
+    private async Task StartSession()
+    {
+        if (string.IsNullOrEmpty(currentUserId)) return;
+
+        activeSession = new TrainingSession
+        {
+            StartDateTime = DateTime.Now,
+            EndDateTime = DateTime.Now,
+            UserId = currentUserId 
+        };
+
+        DbContext.TrainingSessions.Add(activeSession);
+        await DbContext.SaveChangesAsync();
+
+        currentSessionEntries = new List<TrainingEntry>();
+        NewEntry = new TrainingEntry { Sets = 3, Reps = 10 };
+    }
+
+    private async Task AddEntry()
+    {
+        if (activeSession == null || NewEntry.ExerciseTypeId == 0) return;
+        NewEntry.TrainingSessionId = activeSession.Id;
+
+        DbContext.TrainingEntries.Add(NewEntry);
+        await DbContext.SaveChangesAsync();
+
+        currentSessionEntries = await DbContext.TrainingEntries
+                                               .Include(e => e.ExerciseType)
+                                               .Where(e => e.TrainingSessionId == activeSession.Id)
+                                               .ToListAsync();
+
+        var lastExerciseId = NewEntry.ExerciseTypeId;
+        NewEntry = new TrainingEntry { ExerciseTypeId = lastExerciseId, Sets = 3, Reps = 10 };
+    }
+
+    private async Task DeleteEntry(TrainingEntry entry)
+    {
+        DbContext.TrainingEntries.Remove(entry);
+        await DbContext.SaveChangesAsync();
+
+        if (activeSession == null) return;
+
+        currentSessionEntries = await DbContext.TrainingEntries
+                                               .Include(e => e.ExerciseType)
+                                               .Where(e => e.TrainingSessionId == activeSession.Id)
+                                               .ToListAsync();
+    }
+
+    private async Task EndSession()
+    {
+        if (activeSession != null)
+        {
+            activeSession.EndDateTime = DateTime.Now;
+            DbContext.TrainingSessions.Update(activeSession);
+            await DbContext.SaveChangesAsync();
+
+            activeSession = null;
+            currentSessionEntries = null;
+            await LoadAllData();
+        }
+    }
+
+    private async Task DeleteSession(TrainingSession session)
+    {
+        bool confirmed = await JSRuntime.InvokeAsync<bool>("confirm", "Bu antrenman geçmişini silmek istediğinize emin misiniz?");
+        if (confirmed)
+        {
+            DbContext.TrainingSessions.Remove(session);
+            await DbContext.SaveChangesAsync();
+            await LoadAllData();
+        }
+    }
+}

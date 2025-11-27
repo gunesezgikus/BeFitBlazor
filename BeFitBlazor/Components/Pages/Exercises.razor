@@ -1,0 +1,119 @@
+﻿@page "/exercises"
+@using BeFitBlazor.Data
+@using BeFitBlazor.Models
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.AspNetCore.Components.Authorization
+@using System.Security.Claims
+@inject ApplicationDbContext DbContext
+@inject NavigationManager Navigation
+@inject IJSRuntime JSRuntime
+@inject AuthenticationStateProvider AuthStateProvider
+@rendermode InteractiveServer
+
+<h3>Egzersiz Tipleri <small class="text-muted">Exercise Types</small></h3>
+
+<AuthorizeView Roles="Admin">
+    <Authorized>
+        <div class="card mb-4">
+            <div class="card-header">Yeni Egzersiz Ekle <small class="text-muted">Add New Exercise</small></div>
+            <div class="card-body">
+                <EditForm Model="NewExercise" OnValidSubmit="HandleValidSubmit" Context="editContext">
+                    <DataAnnotationsValidator />
+                    <ValidationSummary />
+
+                    <div class="mb-3">
+                        <label class="form-label">Egzersiz Adı <small class="text-muted">(Exercise Name)</small>:</label>
+                        <InputText class="form-control" @bind-Value="NewExercise.Name" />
+                    </div>
+
+                    <button type="submit" class="btn btn-primary">Ekle <small class="text-white-50 ms-1">Add</small></button>
+                </EditForm>
+            </div>
+        </div>
+    </Authorized>
+    <NotAuthorized>
+        <div class="alert alert-info">
+            Egzersiz eklemek veya silmek için yönetici (Admin) olmalısınız. <small class="text-muted d-block">You must be an administrator to add or delete exercises.</small>
+        </div>
+    </NotAuthorized>
+</AuthorizeView>
+
+@if (exercises == null)
+{
+    <p>Yükleniyor...</p>
+}
+else if (!exercises.Any())
+{
+    <p>Hiç egzersiz bulunamadı.</p>
+}
+else
+{
+    <table class="table table-striped align-middle">
+        <thead>
+            <tr>
+                <th>Egzersiz Adı <small class="text-muted">Exercise Name</small></th>
+                <AuthorizeView Roles="Admin">
+                    <th style="width: 150px;">İşlemler <small class="text-muted">Actions</small></th>
+                </AuthorizeView>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var item in exercises)
+            {
+                <tr>
+                    <td>@item.Name</td>
+                    <AuthorizeView Roles="Admin">
+                        <td>
+                            <button class="btn btn-danger btn-sm" @onclick="() => DeleteExercise(item)">
+                                <i class="bi bi-trash"></i> Sil <small class="text-white-50 ms-1">Delete</small>
+                            </button>
+                        </td>
+                    </AuthorizeView>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    public ExerciseType NewExercise { get; set; } = new();
+    private List<ExerciseType>? exercises;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadExercises();
+    }
+
+    private async Task LoadExercises()
+    {
+        exercises = await DbContext.ExerciseTypes
+                                   .OrderByDescending(e => e.Id)
+                                   .ToListAsync();
+    }
+
+    private async Task HandleValidSubmit()
+    {
+        DbContext.ExerciseTypes.Add(NewExercise);
+        await DbContext.SaveChangesAsync();
+        NewExercise = new ExerciseType();
+        await LoadExercises();
+    }
+
+    private async Task DeleteExercise(ExerciseType item)
+    {
+        bool confirmed = await JSRuntime.InvokeAsync<bool>("confirm", $"'{item.Name}' silinsin mi?");
+        if (confirmed)
+        {
+            try
+            {
+                DbContext.ExerciseTypes.Remove(item);
+                await DbContext.SaveChangesAsync();
+                await LoadExercises();
+            }
+            catch (Exception)
+            {
+                await JSRuntime.InvokeVoidAsync("alert", "Bu egzersiz geçmiş antrenmanlarda kullanıldığı için silinemez.");
+            }
+        }
+    }
+}
